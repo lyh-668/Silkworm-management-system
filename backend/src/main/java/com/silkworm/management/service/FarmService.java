@@ -27,15 +27,34 @@ public class FarmService {
     private final AtomicLong feedingId = new AtomicLong(1);
 
     private static final Map<String, Double> LEAF_CONSUMPTION_PER_1000 = new HashMap<>();
+    private static final Map<String, String> STAGE_NORMALIZATION = new HashMap<>();
+    
     static {
         LEAF_CONSUMPTION_PER_1000.put("一龄", 0.1);
         LEAF_CONSUMPTION_PER_1000.put("二龄", 0.3);
         LEAF_CONSUMPTION_PER_1000.put("三龄", 1.0);
         LEAF_CONSUMPTION_PER_1000.put("四龄", 3.0);
         LEAF_CONSUMPTION_PER_1000.put("五龄", 10.0);
+
+        STAGE_NORMALIZATION.put("1龄", "一龄");
+        STAGE_NORMALIZATION.put("2龄", "二龄");
+        STAGE_NORMALIZATION.put("3龄", "三龄");
+        STAGE_NORMALIZATION.put("4龄", "四龄");
+        STAGE_NORMALIZATION.put("5龄", "五龄");
+        STAGE_NORMALIZATION.put("1", "一龄");
+        STAGE_NORMALIZATION.put("2", "二龄");
+        STAGE_NORMALIZATION.put("3", "三龄");
+        STAGE_NORMALIZATION.put("4", "四龄");
+        STAGE_NORMALIZATION.put("5", "五龄");
     }
 
     private static final double DEVIATION_THRESHOLD = 0.3;
+
+    private String normalizeStage(String stage) {
+        if (stage == null) return "一龄";
+        String trimmed = stage.trim();
+        return STAGE_NORMALIZATION.getOrDefault(trimmed, trimmed);
+    }
 
     @PostConstruct
     public void initDemoData() {
@@ -97,7 +116,8 @@ public class FarmService {
                 ));
 
         for (SilkwormBatch batch : batches) {
-            double consumptionPer1000 = LEAF_CONSUMPTION_PER_1000.getOrDefault(batch.getStage(), 1.0);
+            String normalizedStage = normalizeStage(batch.getStage());
+            double consumptionPer1000 = LEAF_CONSUMPTION_PER_1000.getOrDefault(normalizedStage, 1.0);
             double estimatedDaily = (batch.getCount() / 1000.0) * consumptionPer1000;
             double estimatedWeekly = estimatedDaily * 7;
 
@@ -111,19 +131,19 @@ public class FarmService {
                     String message = actualTotal < estimatedWeekly ? "喂养不足" : "喂养过量";
                     String detail = String.format(
                             "批次%d（%s）：估算每周应喂%.1fkg，实际已喂%.1fkg，偏差%.0f%%",
-                            batch.getId(), batch.getStage(), estimatedWeekly, actualTotal, deviation * 100
+                            batch.getId(), normalizedStage, estimatedWeekly, actualTotal, deviation * 100
                     );
                     alerts.add(new Alert(
                             alertId++, type, level, message,
-                            batch.getId(), batch.getRoomName() + " - " + batch.getStage(), detail
+                            batch.getId(), batch.getRoomName() + " - " + normalizedStage, detail
                     ));
                 }
             }
 
-            if ("五龄".equals(batch.getStage())) {
+            if ("五龄".equals(normalizedStage)) {
                 alerts.add(new Alert(
                         alertId++, "结茧预警", "警告", "即将结茧",
-                        batch.getId(), batch.getRoomName() + " - " + batch.getStage(),
+                        batch.getId(), batch.getRoomName() + " - " + normalizedStage,
                         String.format("批次%d（%s）已进入五龄期，即将结茧，请提前做好准备",
                                 batch.getId(), batch.getRoomName())
                 ));
