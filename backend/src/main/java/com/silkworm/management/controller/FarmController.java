@@ -1,5 +1,6 @@
 ﻿package com.silkworm.management.controller;
 
+import com.silkworm.management.model.Alert;
 import com.silkworm.management.model.FeedingRecord;
 import com.silkworm.management.model.MulberryField;
 import com.silkworm.management.model.SilkwormBatch;
@@ -54,5 +55,10 @@ public class FarmController {
     @GetMapping("/stats")
     public Map<String, Object> stats() {
         return farmService.statistics();
+    }
+
+    @GetMapping("/alerts")
+    public List<Alert> listAlerts() {
+        return farmService.getAlerts();
     }
 }

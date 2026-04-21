@@ -18,6 +18,7 @@ const stats = reactive({
 const fields = ref([])
 const batches = ref([])
 const feedings = ref([])
+const alerts = ref([])
 
 const fieldForm = reactive({ name: '', location: '', area: 1 })
 const batchForm = reactive({ roomName: '', stage: '一龄', count: 1 })
@@ -26,17 +27,19 @@ const feedingForm = reactive({ batchId: '', feedDate: '', leafWeight: 1 })
 const stages = ['一龄', '二龄', '三龄', '四龄', '五龄']
 
 const loadAll = async () => {
-  const [fieldRes, batchRes, feedingRes, statRes] = await Promise.all([
+  const [fieldRes, batchRes, feedingRes, statRes, alertRes] = await Promise.all([
     api.get('/fields'),
     api.get('/batches'),
     api.get('/feedings'),
-    api.get('/stats')
+    api.get('/stats'),
+    api.get('/alerts')
   ])
 
   fields.value = fieldRes.data
   batches.value = batchRes.data
   feedings.value = feedingRes.data
   Object.assign(stats, statRes.data)
+  alerts.value = alertRes.data
 }
 
 const addField = async () => {
@@ -78,6 +81,22 @@ onMounted(loadAll)
 
 <template>
   <h1>桑蚕管理系统（轻量版）</h1>
+
+  <div v-if="alerts.length > 0" class="panel alerts-panel">
+    <h3>⚠️ 预警信息</h3>
+    <div v-for="alert in alerts" :key="alert.id" 
+         :class="['alert-item', alert.level === '严重' ? 'alert-danger' : 'alert-warning']">
+      <div class="alert-header">
+        <span class="alert-type">{{ alert.type }}</span>
+        <span :class="['alert-level', alert.level === '严重' ? 'level-danger' : 'level-warning']">
+          {{ alert.level }}
+        </span>
+      </div>
+      <div class="alert-message">{{ alert.message }}</div>
+      <div class="alert-batch">关联批次：{{ alert.batchInfo }}</div>
+      <div class="alert-detail">{{ alert.detail }}</div>
+    </div>
+  </div>
 
   <div class="panel grid">
     <div>桑园数量：{{ stats.fieldCount }}</div>

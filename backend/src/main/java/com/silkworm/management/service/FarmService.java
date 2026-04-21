@@ -1,5 +1,6 @@
 ﻿package com.silkworm.management.service;
 
+import com.silkworm.management.model.Alert;
 import com.silkworm.management.model.FeedingRecord;
 import com.silkworm.management.model.MulberryField;
 import com.silkworm.management.model.SilkwormBatch;
@@ -11,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.HashMap;
+import java.util.stream.Collectors;
 
 @Service
 public class FarmService {
@@ -22,6 +25,17 @@ public class FarmService {
     private final AtomicLong fieldId = new AtomicLong(1);
     private final AtomicLong batchId = new AtomicLong(1);
     private final AtomicLong feedingId = new AtomicLong(1);
+
+    private static final Map<String, Double> LEAF_CONSUMPTION_PER_1000 = new HashMap<>();
+    static {
+        LEAF_CONSUMPTION_PER_1000.put("一龄", 0.1);
+        LEAF_CONSUMPTION_PER_1000.put("二龄", 0.3);
+        LEAF_CONSUMPTION_PER_1000.put("三龄", 1.0);
+        LEAF_CONSUMPTION_PER_1000.put("四龄", 3.0);
+        LEAF_CONSUMPTION_PER_1000.put("五龄", 10.0);
+    }
+
+    private static final double DEVIATION_THRESHOLD = 0.3;
 
     @PostConstruct
     public void initDemoData() {
@@ -70,5 +84,52 @@ public class FarmService {
         stats.put("feedingCount", feedings.size());
         stats.put("totalLeafWeight", totalLeafWeight);
         return stats;
+    }
+
+    public List<Alert> getAlerts() {
+        List<Alert> alerts = new ArrayList<>();
+        long alertId = 1;
+
+        Map<Long, Double> batchTotalFeeding = feedings.stream()
+                .collect(Collectors.groupingBy(
+                        FeedingRecord::getBatchId,
+                        Collectors.summingDouble(FeedingRecord::getLeafWeight)
+                ));
+
+        for (SilkwormBatch batch : batches) {
+            double consumptionPer1000 = LEAF_CONSUMPTION_PER_1000.getOrDefault(batch.getStage(), 1.0);
+            double estimatedDaily = (batch.getCount() / 1000.0) * consumptionPer1000;
+            double estimatedWeekly = estimatedDaily * 7;
+
+            Double actualTotal = batchTotalFeeding.getOrDefault(batch.getId(), 0.0);
+
+            if (actualTotal > 0) {
+                double deviation = Math.abs(actualTotal - estimatedWeekly) / estimatedWeekly;
+                if (deviation > DEVIATION_THRESHOLD) {
+                    String type = "喂养预警";
+                    String level = deviation > 0.5 ? "严重" : "警告";
+                    String message = actualTotal < estimatedWeekly ? "喂养不足" : "喂养过量";
+                    String detail = String.format(
+                            "批次%d（%s）：估算每周应喂%.1fkg，实际已喂%.1fkg，偏差%.0f%%",
+                            batch.getId(), batch.getStage(), estimatedWeekly, actualTotal, deviation * 100
+                    );
+                    alerts.add(new Alert(
+                            alertId++, type, level, message,
+                            batch.getId(), batch.getRoomName() + " - " + batch.getStage(), detail
+                    ));
+                }
+            }
+
+            if ("五龄".equals(batch.getStage())) {
+                alerts.add(new Alert(
+                        alertId++, "结茧预警", "警告", "即将结茧",
+                        batch.getId(), batch.getRoomName() + " - " + batch.getStage(),
+                        String.format("批次%d（%s）已进入五龄期，即将结茧，请提前做好准备",
+                                batch.getId(), batch.getRoomName())
+                ));
+            }
+        }
+
+        return alerts;
     }
 }
